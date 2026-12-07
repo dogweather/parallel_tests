@@ -101,6 +101,8 @@ module ParallelTests
           @queue = queue
           @seed = nil
           @saw_close = false
+          @saw_message = false
+          @errors_outside = 0
           @done = false
           @joined = false
           file = Tempfile.create(["parallel-tests-progress-", ".jsonl"])
@@ -146,8 +148,11 @@ module ParallelTests
 
         def crash_excerpt(exit_status, output)
           return if exit_status.nil? || exit_status == 0 || exit_status >= 128
-          return if @saw_close
           return if output.nil? || output.strip.empty?
+          # A normal close means the formatter finished. Still keep captured
+          # output when RSpec counted an error outside examples and no
+          # diagnostic message was forwarded for it.
+          return if @saw_close && (@errors_outside == 0 || @saw_message)
 
           lines = output.lines
           tail = lines.last(40)
@@ -202,6 +207,8 @@ module ParallelTests
               next
             end
             @saw_close = true if event["type"] == "close"
+            @saw_message = true if event["type"] == "message" && event["diagnostic"]
+            @errors_outside += event["errors_outside"].to_i if event["type"] == "summary"
             @seed = event["seed"] if event["type"] == "seed" && event["seed"]
             event["slot"] = @slot
             @queue << event

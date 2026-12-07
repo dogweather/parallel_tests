@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "io/console"
+require "shellwords"
 
 module ParallelTests
   module RSpec
@@ -38,6 +39,7 @@ module ParallelTests
         @dead_slots = {}
         @failures = []
         @pending = []
+        @outside_errors = []
         @errors_outside = 0
         @completed = 0
         @column = 0
@@ -81,7 +83,9 @@ module ParallelTests
         when "summary"
           @errors_outside += event["errors_outside"].to_i
         when "message"
-          print_block(event["message"].to_s)
+          text = event["message"].to_s
+          print_block(text)
+          @outside_errors << text if event["diagnostic"]
         when "stream_closed"
           note_closed(event)
         end
@@ -101,6 +105,7 @@ module ParallelTests
         seed_line = randomized_line
         @output.puts seed_line if seed_line
         @output.puts colorize(totals_line, status_color)
+        print_outside_errors
         print_pending_section
         print_failure_section
         print_rerun_section
@@ -119,7 +124,11 @@ module ParallelTests
         return if excerpt.strip.empty?
 
         status = event["exit_status"].to_i
-        header = "Process #{display_slot(slot)} exited #{status} without a complete report"
+        header = if event["saw_close"]
+          "Process #{display_slot(slot)} error output:"
+        else
+          "Process #{display_slot(slot)} exited #{status} without a complete report"
+        end
         print_block("#{header}\n\n#{excerpt.rstrip}")
       end
 
@@ -315,6 +324,14 @@ module ParallelTests
         text
       end
 
+      def print_outside_errors
+        return if @outside_errors.empty?
+
+        @output.puts
+        @output.puts "Errors outside of examples:"
+        @outside_errors.each { |text| @output.puts text }
+      end
+
       def print_pending_section
         return if @pending.empty?
 
@@ -344,7 +361,7 @@ module ParallelTests
         @output.puts "Failed examples:"
         @output.puts
         @failures.each do |event|
-          command = "rspec #{event['location']}"
+          command = "rspec #{Shellwords.escape(event['location'].to_s)}"
           command << " --seed #{event['seed']}" if event["seed"]
           line = "#{colorize(command, RED)} #{colorize("# #{event['description']}", DETAIL)}"
           @output.puts line

@@ -12,6 +12,8 @@ only add here if you are working on a PR
 
 ### Fixed
 
+- `--progress` prints errors outside examples, such as a failing `before(:suite)` hook or a file that fails to load, and shell-escapes failure rerun paths.
+
 ## 5.9.0 - 2026-10-31
 
 ### Fixed

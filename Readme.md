@@ -209,7 +209,7 @@ rspec ./spec/example_spec.rb:12 --seed 1234 # Example does the thing
 
 `--quiet` still hides the `N processes for M specs` line and the final `Took` line. The progress bar and the suite summary are the test output, so they stay.
 
-Stdout and stderr from the examples themselves are captured and not echoed, which keeps the bar from being torn apart by `puts`. A process that exits before it can report (a boot or syntax error) has the tail of that output printed. Pass `--verbose` without `--progress` when you need the raw per-process log. `--serialize-stdout` cannot be combined with `--progress`.
+Stdout and stderr from the examples themselves are captured and not echoed, which keeps the bar from being torn apart by `puts`. A process that exits before it can report (a boot or syntax error) has the tail of that output printed. Errors outside examples, such as a failing `before(:suite)` hook or a file that fails to load, are printed when they happen and again in the summary. Failure rerun commands are shell-escaped, so a path with spaces stays one argument. Pass `--verbose` without `--progress` when you need the raw per-process log. `--serialize-stdout` cannot be combined with `--progress`.
 
 This is RSpec-only. Other formatters you already configure (for example `RuntimeLogger` writing a runtime log) keep working; their terminal output is swallowed while `--progress` is drawing.
 

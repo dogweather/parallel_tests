@@ -147,6 +147,23 @@ describe 'CLI', retry: (Gem.win_platform? ? 3 : 1) do
     expect(result).to match(/rspec .*fail_spec\.rb:\d+ --seed \d+ # bad fails the suite/)
   end
 
+  it "prints errors that happen outside examples" do
+    write "spec/ok_spec.rb", %(describe("ok") { it("works") { expect(1).to eq(1) } })
+    write "spec/boot_spec.rb", <<~RUBY
+      RSpec.configure do |config|
+        config.before(:suite) { raise "suite blew up" }
+      end
+      describe("boot") { it("works") { expect(1).to eq(1) } }
+    RUBY
+
+    result = run_tests("spec", type: "rspec", processes: 2, add: ["--progress=fuubar", "--quiet"], fail: 1)
+
+    expect(result).to include("suite blew up")
+    expect(result).to include("before(:suite)")
+    expect(result).to include("error occurred outside of examples")
+    expect(result).not_to include("Run options:")
+  end
+
   it "can show per-process counts with --progress=processes" do
     2.times do |i|
       write "spec/pass_#{i}_spec.rb", %(describe("p#{i}") { it("works") { expect(1).to eq(1) } })

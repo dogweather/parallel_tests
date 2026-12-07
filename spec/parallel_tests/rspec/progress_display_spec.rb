@@ -116,6 +116,65 @@ describe ParallelTests::RSpec::ProgressDisplay do
     expect(output.string).to include("(2/4)")
   end
 
+  it "shell-escapes rerun locations that contain spaces" do
+    view, output, = display(processes: 1)
+    view.apply(event("start", "slot" => 0, "count" => 1, "load_time" => 0.1))
+    view.apply(
+      event(
+        "failed",
+        "slot" => 0,
+        "description" => "breaks",
+        "location" => "./spec/a b_spec.rb:2",
+        "formatted" => "\n  1) breaks\n",
+        "seed" => 3
+      )
+    )
+    view.summary
+
+    expect(output.string).to include("rspec ./spec/a\\ b_spec.rb:2 --seed 3 # breaks")
+    expect(output.string).not_to include("rspec ./spec/a b_spec.rb:2")
+  end
+
+  it "prints diagnostics for errors outside examples and keeps them in the summary" do
+    view, output, = display(processes: 1)
+    view.apply(event("start", "slot" => 0, "count" => 1, "load_time" => 0.1))
+    view.apply(
+      event(
+        "message",
+        "slot" => 0,
+        "diagnostic" => true,
+        "message" => "An error occurred in a `before(:suite)` hook.\nFailure/Error: raise 'suite blew up'\n"
+      )
+    )
+    view.apply(event("summary", "slot" => 0, "errors_outside" => 1))
+    view.apply(event("close", "slot" => 0))
+    view.summary
+
+    expect(output.string).to include("suite blew up")
+    expect(output.string).to include("1 error occurred outside of examples")
+    expect(output.string).to include("Errors outside of examples:")
+    expect(output.string.scan("suite blew up").size).to eq(2)
+  end
+
+  it "prints captured output for an outside error when no diagnostic message arrived" do
+    view, output, = display(processes: 1)
+    view.apply(event("summary", "slot" => 0, "errors_outside" => 1))
+    view.apply(
+      event(
+        "stream_closed",
+        "slot" => 0,
+        "exit_status" => 1,
+        "saw_close" => true,
+        "output" => "suite blew up\n"
+      )
+    )
+    view.summary
+
+    expect(output.string).to include("Process 1 error output:")
+    expect(output.string).to include("suite blew up")
+    expect(output.string).to include("1 error occurred outside of examples")
+  end
+
   it "prints a crash tail when a process exits before start" do
     view, output, = display(processes: 1)
     view.apply(

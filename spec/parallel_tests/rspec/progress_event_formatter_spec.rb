@@ -68,6 +68,30 @@ describe ParallelTests::RSpec::ProgressEventFormatter do
     expect(status).to eq(1)
   end
 
+  it "forwards errors that are not tied to an example" do
+    events, _output, status = run_rspec(<<~RUBY)
+      RSpec.configure do |config|
+        config.before(:suite) { raise "suite blew up" }
+      end
+
+      RSpec.describe "boot" do
+        it "works" do
+          expect(1).to eq(1)
+        end
+      end
+    RUBY
+
+    message = events.find { |event| event["type"] == "message" && event["diagnostic"] }
+    expect(message["message"]).to include("suite blew up")
+    expect(message["message"]).to include("before(:suite)")
+    expect(events).not_to include(include("message" => a_string_starting_with("Run options:")))
+
+    summary = events.find { |event| event["type"] == "summary" }
+    expect(summary["errors_outside"]).to eq(1)
+    expect(events.map { |event| event["type"] }).to include("close")
+    expect(status).not_to eq(0)
+  end
+
   it "refuses to run without the progress log path" do
     expect do
       described_class.new(StringIO.new)

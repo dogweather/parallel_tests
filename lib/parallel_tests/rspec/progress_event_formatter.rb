@@ -20,6 +20,7 @@ class ParallelTests::RSpec::ProgressEventFormatter
     :example_passed,
     :example_failed,
     :example_pending,
+    :message,
     :seed,
     :dump_summary,
     :close
@@ -51,6 +52,22 @@ class ParallelTests::RSpec::ProgressEventFormatter
 
   def example_passed(_notification)
     emit("type" => "passed")
+  end
+
+  # `message` carries both filter announcements ("Run options: ...") and
+  # diagnostics for errors that are not tied to an example (`before(:suite)`,
+  # a file that fails to load). The announcements are the noise this mode
+  # exists to hide; the diagnostics are the only copy of those exceptions.
+  def message(notification)
+    text = notification.message.to_s
+    return if text.strip.empty?
+    return if text.lstrip.start_with?("Run options:")
+
+    emit(
+      "type" => "message",
+      "message" => text,
+      "diagnostic" => diagnostic_message?(text)
+    )
   end
 
   def example_failed(notification)
@@ -92,6 +109,10 @@ class ParallelTests::RSpec::ProgressEventFormatter
   end
 
   private
+
+  def diagnostic_message?(text)
+    text.include?("An error occurred") || text.include?("SyntaxError") || text.include?("Failure/Error")
+  end
 
   def emit(payload)
     @io.puts(JSON.generate(sanitize(payload)))
