@@ -66,6 +66,17 @@ describe ParallelTests::RSpec::Runner do
       call('xxx', 1, 22, test_options: ['-f', 'n'])
     end
 
+    it "adds the progress event formatter when --progress is set" do
+      should_run_with(
+        ["rspec"],
+        "-r",
+        "parallel_tests/rspec/progress_event_formatter",
+        "--format",
+        "ParallelTests::RSpec::ProgressEventFormatter"
+      )
+      call('xxx', 1, 22, progress: :fuubar)
+    end
+
     it "returns the output" do
       expect(ParallelTests::RSpec::Runner).to receive(:execute_command).and_return x: 1
       expect(call('xxx', 1, 22, {})).to eq({ x: 1 })

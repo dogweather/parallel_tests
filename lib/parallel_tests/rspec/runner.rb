@@ -42,7 +42,7 @@ module ParallelTests
         end
 
         def build_test_command(file_list, options)
-          [*executable, *options[:test_options], *color, *spec_opts, *file_list]
+          [*executable, *options[:test_options], *color, *spec_opts, *progress_formatter_args(options), *file_list]
         end
 
         # remove old seed and add new seed
@@ -81,6 +81,15 @@ module ParallelTests
         def spec_opts
           options_file = ['.rspec_parallel', 'spec/parallel_spec.opts', 'spec/spec.opts'].detect { |f| File.file?(f) }
           ["-O", options_file] if options_file
+        end
+
+        def progress_formatter_args(options)
+          return [] unless options[:progress]
+
+          [
+            "-r", "parallel_tests/rspec/progress_event_formatter",
+            "--format", "ParallelTests::RSpec::ProgressEventFormatter"
+          ]
         end
       end
     end

@@ -119,6 +119,70 @@ describe 'CLI', retry: (Gem.win_platform? ? 3 : 1) do
     expect(result).to include '2 processes for 2 specs, ~ 1 spec per process'
   end
 
+  it "shows one suite progress and one summary with --progress" do
+    8.times do |i|
+      write "spec/pass_#{i}_spec.rb", %(describe("p#{i}") { it("works") { expect(1).to eq(1) } })
+    end
+    write "spec/fail_spec.rb", %(describe("bad") { it("fails the suite") { expect(1).to eq(2) } })
+    write "spec/pend_spec.rb", %(describe("later") { it("waits") { pending "not yet"; expect(1).to eq(2) } })
+    # RSpec only records a seed when ordering is random. A project .rspec usually sets that.
+    write ".rspec", "--order random\n"
+
+    result = run_tests(
+      "spec",
+      type: "rspec",
+      processes: 4,
+      add: ["--progress=fuubar", "--quiet"],
+      fail: 1
+    )
+
+    expect(result).not_to include("Run options:")
+    expect(result).not_to include("processes for")
+    expect(result).not_to include("Took ")
+    expect(result.scan('Finished in').size).to eq(1)
+    expect(result.scan(/\d+ examples?, \d+ failures?/).size).to eq(1)
+    expect(result).to include("10 examples, 1 failure, 1 pending")
+    expect(result).to include("fails the suite")
+    expect(result).to include("not yet")
+    expect(result).to match(/rspec .*fail_spec\.rb:\d+ --seed \d+ # bad fails the suite/)
+  end
+
+  it "prints errors that happen outside examples" do
+    write "spec/ok_spec.rb", %(describe("ok") { it("works") { expect(1).to eq(1) } })
+    write "spec/boot_spec.rb", <<~RUBY
+      RSpec.configure do |config|
+        config.before(:suite) { raise "suite blew up" }
+      end
+      describe("boot") { it("works") { expect(1).to eq(1) } }
+    RUBY
+
+    result = run_tests("spec", type: "rspec", processes: 2, add: ["--progress=fuubar", "--quiet"], fail: 1)
+
+    expect(result).to include("suite blew up")
+    expect(result).to include("before(:suite)")
+    expect(result).to include("error occurred outside of examples")
+    expect(result).not_to include("Run options:")
+  end
+
+  it "can show per-process counts with --progress=processes" do
+    2.times do |i|
+      write "spec/pass_#{i}_spec.rb", %(describe("p#{i}") { it("works") { expect(1).to eq(1) } })
+    end
+
+    result = run_tests(
+      "spec",
+      type: "rspec",
+      processes: 2,
+      add: ["--progress=processes", "--quiet"],
+      fail: false
+    )
+
+    expect(result.scan('Finished in').size).to eq(1)
+    expect(result).to include("2 examples, 0 failures")
+    expect(result).to include("Processes:")
+    expect(result).to include("1 example, 0 failures")
+  end
+
   context "running test in parallel" do
     it "exits with 0 when each run is successful" do
       run_tests "spec", type: 'rspec', processes: 4, fail: 0
