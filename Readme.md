@@ -179,6 +179,40 @@ Add the following to your `.rspec_parallel` (or `.rspec`), but can also be used 
 (Not needed to retry failures, for that pass [--only-failures](https://relishapp.com/rspec/rspec-core/docs/command-line/only-failures) to rspec)
 
 
+RSpec: unified progress (`--progress`)
+---------------------------------------
+
+`parallel_rspec` normally prints each process's formatter as it runs, so ten processes produce ten copies of `Run options`, ten streams of dots, and ten `Finished in` blocks. `--progress` replaces that with one view of the suite.
+
+```bash
+bundle exec parallel_rspec spec -n 10 --progress
+# same thing, explicit mode:
+bundle exec parallel_rspec spec -n 10 --progress=fuubar
+# per-process bars, when a single total is not enough to see which worker is stuck:
+bundle exec parallel_rspec spec -n 10 --progress=processes
+```
+
+On a terminal the default mode redraws one bar for every example across all processes. The bar stays green, turns yellow when an example is pending, and turns red on the first failure. Failures are printed above the bar as they happen. When every process has loaded its examples the total is exact, so the percentage and ETA match the whole suite; until then the total is shown as `?`. At the end there is one summary: wall-clock time, example counts, the pending and failure lists, and an `rspec path:line --seed N` command for each failure.
+
+```
+Progress: |████████████░░░░░░░░░░░░░░░░|  42% (84/200, 1 failed) Time: 00:08,  ETA: 00:11
+
+Finished in 12.40 seconds (wall clock, slowest load 1.10 seconds)
+Randomized with per-process seeds (rerun commands include the seed)
+
+200 examples, 1 failure
+
+Failed examples:
+
+rspec ./spec/example_spec.rb:12 --seed 1234 # Example does the thing
+```
+
+`--quiet` still hides the `N processes for M specs` line and the final `Took` line. The progress bar and the suite summary are the test output, so they stay.
+
+Stdout and stderr from the examples themselves are captured and not echoed, which keeps the bar from being torn apart by `puts`. A process that exits before it can report (a boot or syntax error) has the tail of that output printed. Pass `--verbose` without `--progress` when you need the raw per-process log. `--serialize-stdout` cannot be combined with `--progress`.
+
+This is RSpec-only. Other formatters you already configure (for example `RuntimeLogger` writing a runtime log) keep working; their terminal output is swallowed while `--progress` is drawing.
+
 RSpec: VerboseLogger
 -----------------------
 
@@ -303,6 +337,9 @@ Options are:
         --verbose-process-command    Print the command that will be executed by each process before it begins
         --verbose-rerun-command      After a process fails, print the command executed by that process
         --quiet                      Print only tests output
+        --progress [MODE]            RSpec only. One view of the whole suite instead of interleaved process output.
+                                     fuubar (default) - a single progress bar, failures as they happen, one summary
+                                     processes - one progress line per process, for debugging load balance
     -v, --version                    Show Version
     -h, --help                       Show this.
 <!-- rake readme -->

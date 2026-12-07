@@ -538,6 +538,15 @@ describe ParallelTests::Test::Runner do
       end
     end
 
+    it "does not print to stdout while --progress is capturing it" do
+      run_with_file("puts 123") do |path|
+        expect($stdout).not_to receive(:print)
+        result = call(["ruby", path], 1, 4, progress: :fuubar)
+        expect(result[:stdout].chomp).to eq '123'
+        expect(result[:exit_status]).to eq 0
+      end
+    end
+
     it "adds test env number to stdout with :prefix_output_with_test_env_number" do
       run_with_file("puts 123") do |path|
         expect($stdout).to receive(:print).with("[TEST GROUP 2] 123#{new_line_char}")

@@ -8,6 +8,8 @@ only add here if you are working on a PR
 
 ### Added
 
+- `--progress` for `parallel_rspec`: one fuubar-style progress bar for the whole suite, failures as they happen, and a single summary. `--progress=processes` shows one line per process instead.
+
 ### Fixed
 
 ## 5.9.0 - 2026-10-31

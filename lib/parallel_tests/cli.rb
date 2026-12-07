@@ -80,16 +80,22 @@ module ParallelTests
           num_processes = 1
         end
 
+        start_progress_reporter(groups, options)
+
         report_number_of_tests(groups) unless options[:quiet]
-        test_results = execute_in_parallel(groups, groups.size, options) do |group, index|
-          if options[:only_group] && options[:only_group_continuous_test_env]
-            # Here's where we "sync" the index. Since only_group is numerical, we need `- 1` to make it an index
-            # e.g. --only-group=1,4 should yield index 0 & 3 instead of 0 & 1
-            index = options[:only_group][index] - 1
+        begin
+          test_results = execute_in_parallel(groups, groups.size, options) do |group, index|
+            if options[:only_group] && options[:only_group_continuous_test_env]
+              # Here's where we "sync" the index. Since only_group is numerical, we need `- 1` to make it an index
+              # e.g. --only-group=1,4 should yield index 0 & 3 instead of 0 & 1
+              index = options[:only_group][index] - 1
+            end
+            run_tests(group, index, num_processes, options)
           end
-          run_tests(group, index, num_processes, options)
+        ensure
+          options[:progress_reporter]&.finish
         end
-        report_results(test_results, options) unless options[:quiet]
+        report_results(test_results, options) unless options[:quiet] || options[:progress]
       end
 
       if options[:quiet]
@@ -345,6 +351,21 @@ module ParallelTests
         opts.on("--verbose-rerun-command", "After a process fails, print the command executed by that process") { options[:verbose_rerun_command] = true }
         opts.on("--quiet", "Print only tests output") { options[:quiet] = true }
 
+        opts.on(
+          "--progress [MODE]",
+          heredoc(<<~TEXT, newline_padding)
+            RSpec only. One view of the whole suite instead of interleaved process output.
+            fuubar (default) - a single progress bar, failures as they happen, one summary
+            processes - one progress line per process, for debugging load balance
+          TEXT
+        ) do |mode|
+          mode = "fuubar" if mode.nil? || mode.empty?
+          unless ["fuubar", "processes"].include?(mode)
+            raise "Unsupported --progress #{mode.inspect} (use fuubar or processes)"
+          end
+          options[:progress] = mode.to_sym
+        end
+
         opts.on("-v", "--version", "Show Version") do
           puts ParallelTests::VERSION
           exit 0
@@ -359,6 +380,12 @@ module ParallelTests
       raise "--only-group is required for --only-group-continuous-test-env" if options[:only_group_continuous_test_env] && !options[:only_group]
 
       raise "Both options are mutually exclusive: verbose & quiet" if options[:verbose] && options[:quiet]
+
+      if options[:progress] && @runner&.name != "ParallelTests::RSpec::Runner"
+        raise "--progress is only supported for RSpec (parallel_rspec)"
+      end
+
+      raise "--progress cannot be combined with --serialize-stdout" if options[:progress] && options[:serialize_stdout]
 
       if options[:count] == 0
         options.delete(:count)
@@ -461,6 +488,17 @@ module ParallelTests
       return if parts.size < 2
       parts = parts.map { |i| "%02d" % i }.join(':').sub(/^0/, '')
       " (#{parts})"
+    end
+
+    def start_progress_reporter(groups, options)
+      return unless options[:progress]
+
+      require "parallel_tests/rspec/progress_reporter"
+      options[:progress_reporter] = ParallelTests::RSpec::ProgressReporter.start(
+        mode: options[:progress],
+        processes: groups.size,
+        output: $stdout
+      )
     end
 
     def final_fail_message
