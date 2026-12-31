@@ -85,6 +85,26 @@ describe ParallelTests::CLI do
       expect(call(["test", "--quiet"])).to eq(defaults.merge(quiet: true))
     end
 
+    it "parses --progress as fuubar for rspec" do
+      expect(call(["test", "-t", "rspec", "--progress"])).to eq(defaults.merge(progress: :fuubar))
+    end
+
+    it "parses --progress=processes" do
+      expect(call(["test", "-t", "rspec", "--progress=processes"])).to eq(defaults.merge(progress: :processes))
+    end
+
+    it "rejects an unknown --progress mode" do
+      expect { call(["test", "-t", "rspec", "--progress", "dots"]) }.to raise_error(RuntimeError, /fuubar or processes/)
+    end
+
+    it "rejects --progress for non-rspec runners" do
+      expect { call(["test", "--progress"]) }.to raise_error(RuntimeError, /only supported for RSpec/)
+    end
+
+    it "rejects --progress with --serialize-stdout" do
+      expect { call(["test", "-t", "rspec", "--progress", "--serialize-stdout"]) }.to raise_error(RuntimeError, /serialize-stdout/)
+    end
+
     it "fails if both --verbose and --quiet are present" do
       expect { call(["test", "--verbose", "--quiet"]) }.to raise_error(RuntimeError)
     end

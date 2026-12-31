@@ -84,6 +84,7 @@ module ParallelTests
             "PARALLEL_TEST_GROUPS" => num_processes.to_s,
             "PARALLEL_PID_FILE" => ParallelTests.pid_file_path
           )
+          env["PARALLEL_TEST_PROCESS_NUMBER"] = process_number.to_s if options[:progress]
           cmd = ["nice", *cmd] if options[:nice]
 
           # being able to run with for example `-output foo-$TEST_ENV_NUMBER` worked originally and is convenient
@@ -101,26 +102,29 @@ module ParallelTests
 
         def execute_command_and_capture_output(env, cmd, options)
           popen_options = {} # do not add `pgroup: true`, it will break `binding.irb` inside the test
-          popen_options[:err] = [:child, :out] if options[:combine_stderr]
+          # --progress hides child stdout. Fold stderr into that capture so a boot
+          # error can be shown by the reporter instead of racing the progress bar.
+          popen_options[:err] = [:child, :out] if options[:combine_stderr] || options[:progress]
+
+          stream = progress_stream(env, options)
 
           pid = nil
-          output = IO.popen(env, cmd, popen_options) do |io|
-            pid = io.pid
-            ParallelTests.pids.add(pid)
-            capture_output(io, env, options)
-          end
-          ParallelTests.pids.delete(pid) if pid
-
-          status = $?
-          exitstatus = if status.exitstatus
-            status.exitstatus
-          elsif status.termsig
-            status.termsig + 128
-          else
-            1
+          output = +""
+          status = nil
+          begin
+            output = IO.popen(env, cmd, popen_options) do |io|
+              pid = io.pid
+              ParallelTests.pids.add(pid)
+              capture_output(io, env, options)
+            end
+            status = $?
+          ensure
+            ParallelTests.pids.delete(pid) if pid
+            stream&.finish(exit_status: exit_status_of(status), output: output.to_s)
           end
 
-          seed = output[/seed (\d+)/, 1]
+          exitstatus = exit_status_of(status)
+          seed = output[/seed (\d+)/, 1] || stream&.seed&.to_s
 
           output = "#{Shellwords.shelljoin(cmd)}\n#{output}" if report_process_command?(options) && options[:serialize_stdout]
 
@@ -207,7 +211,7 @@ module ParallelTests
                 read = read.force_encoding(Encoding.default_internal)
               end
               result << read
-              unless options[:serialize_stdout]
+              unless options[:serialize_stdout] || options[:progress]
                 message = read
                 message = "[TEST GROUP #{env['TEST_ENV_NUMBER']}] #{message}" if options[:prefix_output_with_test_env_number]
                 $stdout.print message
@@ -315,6 +319,28 @@ module ParallelTests
 
         def report_process_command?(options)
           options[:verbose] || options[:verbose_process_command]
+        end
+
+        def progress_stream(env, options)
+          reporter = options[:progress_reporter]
+          return unless reporter
+
+          slot = Integer(env.fetch("PARALLEL_TEST_PROCESS_NUMBER"))
+          stream = reporter.open_stream(slot)
+          env["PARALLEL_TESTS_PROGRESS_LOG"] = stream.path
+          stream
+        end
+
+        def exit_status_of(status)
+          return 1 unless status
+
+          if status.exitstatus
+            status.exitstatus
+          elsif status.termsig
+            status.termsig + 128
+          else
+            1
+          end
         end
       end
     end
